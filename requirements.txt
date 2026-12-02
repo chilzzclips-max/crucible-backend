@@ -1,0 +1,6 @@
+flask
+flask-cors
+yt-dlp
+gunicorn
+google-genai
+pydantic
