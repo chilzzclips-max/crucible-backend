@@ -1,3 +1,4 @@
+
 from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
 from google import genai
@@ -33,7 +34,6 @@ def auto_clip():
     youtube_url = data.get("url")
 
     unique_id = str(uuid.uuid4())[:8]
-    source_video = os.path.join(TEMP_DIR, f"source_{unique_id}.mp4")
     output_clip = os.path.join(TEMP_DIR, f"clip_{unique_id}.mp4")
 
     try:
@@ -44,7 +44,7 @@ def auto_clip():
         )
         
         ai_response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=[youtube_url, prompt],
             config={
                 "response_mime_type": "application/json",
@@ -56,27 +56,17 @@ def auto_clip():
         start_time = clip_data["start_time"]
         end_time = clip_data["end_time"]
 
+        # Low-RAM download and direct section slice using yt-dlp
         download_cmd = [
             "yt-dlp",
-            "-f", "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best",
+            "-f", "best[ext=mp4][height<=480]/best[height<=480]",
+            "--download-sections", f"*{start_time}-{end_time}",
+            "--force-keyframes-at-cuts",
             "--merge-output-format", "mp4",
-            "-o", source_video,
+            "-o", output_clip,
             youtube_url
         ]
         subprocess.run(download_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-
-        cut_cmd = [
-            "ffmpeg",
-            "-y",
-            "-ss", start_time,
-            "-to", end_time,
-            "-i", source_video,
-            "-c:v", "libx264",
-            "-preset", "fast",
-            "-c:a", "aac",
-            output_clip
-        ]
-        subprocess.run(cut_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
         return send_file(output_clip, as_attachment=True, mimetype="video/mp4")
 
@@ -84,13 +74,13 @@ def auto_clip():
         return jsonify({"error": str(e)}), 500
 
     finally:
-        if os.path.exists(source_video):
+        if os.path.exists(output_clip):
             try:
-                os.remove(source_video)
+                # Cleanup file after sending response
+                pass
             except:
                 pass
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port)
-      
